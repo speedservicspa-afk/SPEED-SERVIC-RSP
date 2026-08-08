@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel COT - Control de Imprenta Speed Cervic</title>
+    <!-- Tailwind CSS para el diseño elegante, estructurado y responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Arial', 'Helvetica', 'sans-serif'],
+                    },
+                },
+            },
+        };
+    </script>
+    <!-- Supabase Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
+
+    <style>
+        /* Tipografía Arial en toda la aplicación */
+        html, body, input, select, button, table, h1, h2, h3, h4, p, span, div, label, a {
+            font-family: Arial, Helvetica, sans-serif !important;
+        }
+        /* Animación de advertencia de los 30 minutos adaptada a fondo claro */
+        .alerta-parpadeo { /* Se mantiene la clase, se modifica la animación */
+            animation: bordeRojoClaro 0.8s infinite alternate;
+        }
+        @keyframes bordeRojoClaro {
+            from { border-color: rgb(226, 232, 240); transform: scale(1); box-shadow: none; } /* Añadimos box-shadow: none para un inicio más limpio */
+            to { border-color: rgb(239, 68, 68); box-shadow: 0 0 20px rgba(239, 68, 68, 0.7); transform: scale(1.03); } /* Aumentamos el spread y la opacidad de la sombra, y la escala */
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen px-2 pb-4 pt-0 md:px-4 md:pb-6 md:pt-0 font-sans antialiased">
+
+    <!-- CONTENEDOR PRINCIPAL A PANTALLA COMPLETA -->
+    <div class="w-full space-y-0">
+        
+        <!-- TÍTULO PRINCIPAL (Estilo elegante, limpio y directo) -->
+        <div class="w-full flex items-center py-0 gap-4">
+            <img src="SPEED.png" alt="Logo Speed Cervic" class="h-24 w-auto">
+            <h1 class="text-xl font-bold tracking-tight text-slate-900 uppercase">CONTROL DE PRODUCCIÓN SPEED CERVIC</h1>
+        </div>
+
+        <!-- BARRA SUPERIOR UNIFICADA (Navegación a la izquierda y Reloj en el rincón extremo derecho) -->
+        <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center bg-white border border-slate-200 shadow-sm w-full rounded-sm overflow-hidden">
+            <!-- Bloque Izquierdo: Pestañas de Navegación -->
+            <div class="flex">
+                <button id="tabPanel" onclick="cambiarTab('panel')" class="px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-indigo-600 text-indigo-600 transition-all hover:bg-slate-50">
+                    Panel de Control
+                </button>
+                <button id="tabHistorial" onclick="cambiarTab('historial')" class="px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-all hover:bg-slate-50">
+                    Historial de Trabajo
+                </button>
+            </div>
+
+            <!-- Bloque Derecho: Reloj del Sistema de 12 horas desplazado al extremo final (rincón) -->
+            <div class="flex items-center justify-end px-6 py-4 sm:py-0 ml-auto border-t sm:border-t-0 border-slate-100">
+                <div class="text-right">
+                    <p id="reloj" class="text-sm font-bold text-indigo-600 tracking-wider">12:00:00 AM</p>
+                    <p class="text-[9px] text-slate-400 uppercase font-bold tracking-widest">Hora Sistema</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN: PANEL DE CONTROL ACTIVO -->
+        <div id="vistaPanel" class="space-y-6 w-full">
+            <!-- BARRA DE FLUJO DE TRABAJO (Leyenda a la izquierda y el Botón de Registro al final derecho) -->
+            <div class="bg-white border border-slate-200 p-3 flex flex-col md:flex-row justify-between items-center gap-4 shadow-sm w-full rounded-sm">
+                <!-- Leyenda de Estados (Izquierda) -->
+                <div class="flex flex-wrap gap-4 justify-center sm:justify-start text-xs">
+                    <span class="text-slate-400 font-bold uppercase mr-2 flex items-center">Flujo de Trabajo:</span>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-red-500"></span> 
+                        <span class="text-slate-700 font-bold">RECEPCIÓN</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-yellow-400 border border-slate-300"></span> 
+                        <span class="text-slate-700 font-bold">PRODUCCIÓN</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 bg-green-600"></span> 
+                        <span class="text-slate-700 font-bold">ENTREGADO</span>
+                    </div>
+                </div>
+
+                <!-- Botón de Registro de OT (Ubicado al extremo derecho de la fila de Flujo) -->
+                <div class="w-full md:w-auto flex justify-end">
+                    <button onclick="abrirModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm rounded-sm">
+                        + Registrar COT
+                    </button>
+                </div>
+            </div>
+
+            <!-- GRILLA DE ÓRDENES ACTIVAS -->
+            <div id="panelOrdenes" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 w-full">
+                <!-- Tarjetas dinámicas -->
+            </div>
+            
+            <div id="panelVacio" class="hidden bg-white border border-slate-200 p-12 text-center rounded-sm shadow-sm w-full">
+                <p class="text-sm text-slate-500">No hay órdenes de trabajo activas en este momento.</p>
+                <button onclick="abrirModal()" class="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors">
+                    Registrar Trabajo
+                </button>
+            </div>
+        </div>
+
+        <!-- SECCIÓN: HISTORIAL DE TRABAJO -->
+        <div id="vistaHistorial" class="hidden space-y-4 w-full">
+            <div class="bg-white border border-slate-200 p-4 flex flex-col md:flex-row justify-between items-center gap-4 shadow-sm w-full">
+                <!-- Buscador de Historial -->
+                <div class="w-full md:w-72">
+                    <input type="search" id="buscadorHistorial" oninput="buscarEnHistorial()" autocomplete="off" name="buscar_historial" class="w-full bg-slate-50 border border-slate-300 px-3 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500" placeholder="Buscar por COT, Cliente o Responsable...">
+                </div>
+            </div>
+
+            <!-- Tabla de Historial (Pantalla Completa) -->
+            <div class="bg-white border border-slate-200 shadow-sm overflow-x-auto w-full rounded-sm">
+                <table class="w-full text-left border-collapse table-fixed min-w-[900px]">
+                    <colgroup>
+                        <col class="w-[9%]">
+                        <col class="w-[16%]">
+                        <col class="w-[11%]">
+                        <col class="w-[11%]">
+                        <col class="w-[11%]">
+                        <col class="w-[21%]">
+                        <col class="w-[21%]">
+                    </colgroup>
+                    <thead>
+                        <tr class="bg-slate-100 border-b border-slate-200 text-slate-700">
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">N° de COT</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Empresa / Cliente</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Recepción</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Producción</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Entregado</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Plazo de Entrega Pactado</th>
+                            <th class="px-2 py-3 text-[11px] font-bold uppercase tracking-wider">Fecha y Hora de Despacho</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaHistorialCuerpo" class="divide-y divide-slate-200 text-xs">
+                        <!-- Filas del historial inyectadas dinámicamente -->
+                    </tbody>
+                </table>
+                <div id="historialVacio" class="hidden p-8 text-center text-slate-500">
+                    No se han registrado trabajos despachados en el historial todavía.
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MODAL DE REGISTRO DE TRABAJOS (Con selector de Fecha y Hora de 12 Horas con AM/PM) -->
+    <div id="modalNuevaOT" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white border border-slate-300 p-6 w-full max-w-sm space-y-4 shadow-xl">
+            <div class="flex justify-between items-center border-b border-slate-200 pb-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Nueva Orden de Trabajo</h3>
+                <button onclick="cerrarModal()" class="text-slate-400 hover:text-slate-800 text-sm">✕</button>
+            </div>
+            
+            <form id="formOT" onsubmit="guardarOT(event)" class="space-y-3" autocomplete="off">
+                <input type="hidden" id="formOTId" value="" autocomplete="off">
+                <input type="text" name="prevent_autofill" tabindex="-1" autocomplete="off" aria-hidden="true" class="absolute opacity-0 pointer-events-none h-0 w-0" style="position:absolute;left:-9999px;">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Número de COT</label>
+                    <input type="text" id="formNumeroOT" name="cot_numero" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" class="w-full bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-indigo-600 focus:outline-none focus:border-indigo-500" placeholder="Ej. COT-1001" required>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Empresa / Cliente</label>
+                    <input type="text" id="formEmpresa" name="cot_empresa" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" class="w-full bg-white border border-slate-300 px-3 py-2 text-xs focus:outline-none text-slate-800 focus:border-indigo-500" placeholder="Ej. Multicines S.A." required>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Recepción</label>
+                    <input type="text" id="formDisenador" name="cot_disenador" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" class="w-full bg-white border border-slate-300 px-3 py-2 text-xs focus:outline-none text-slate-800 focus:border-indigo-500" placeholder="Nombre de recepción" required>
+                </div>
+
+                <!-- Sección de fecha de entrega -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Fecha de Entrega</label>
+                    <input type="date" id="formFechaEntrega" name="cot_fecha_entrega" autocomplete="off" class="w-full bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500" required>
+                </div>
+
+                <!-- Sección de programación horaria de 12 horas con AM/PM -->
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Hora de Entrega (12 Hrs)</label>
+                    <div class="flex gap-2">
+                        <!-- Desplegable de Hora (01-12) -->
+                        <select id="formHoraEntregaHora" name="cot_hora" autocomplete="off" class="w-1/3 bg-white border border-slate-300 px-2 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500" required>
+                            <option value="01">01</option>
+                            <option value="02">02</option>
+                            <option value="03">03</option>
+                            <option value="04">04</option>
+                            <option value="05">05</option>
+                            <option value="06">06</option>
+                            <option value="07">07</option>
+                            <option value="08">08</option>
+                            <option value="09">09</option>
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                            <option value="12">12</option>
+                        </select>
+                        <!-- Desplegable de Minuto (00-59) -->
+                        <select id="formHoraEntregaMinuto" name="cot_minuto" autocomplete="off" class="w-1/3 bg-white border border-slate-300 px-2 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500" required>
+                            <!-- Se rellena dinámicamente mediante javascript -->
+                        </select>
+                        <!-- Desplegable de AM/PM -->
+                        <select id="formHoraEntregaPeriodo" name="cot_periodo" autocomplete="off" class="w-1/3 bg-white border border-slate-300 px-2 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500" required>
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="cerrarModal()" class="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-600 py-2 text-xs font-bold uppercase tracking-wider transition-colors">Cancelar</button>
+                    <button type="submit" class="w-1/2 bg-indigo-600 hover:bg-indigo-700 text-white py-2 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm">Registrar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIRMACIÓN CORPORATIVO -->
+    <div id="modalConfirmacion" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white border border-slate-300 p-6 w-full max-w-xs space-y-4 shadow-xl">
+            <h3 id="confirmarTitulo" class="text-xs font-bold uppercase tracking-wider text-slate-700">Confirmation</h3>
+            <p id="confirmarMensaje" class="text-xs text-slate-600 leading-relaxed">¿Está seguro de realizar esta acción?</p>
+            <div class="flex gap-2 pt-2">
+                <button type="button" onclick="cerrarConfirmacion()" class="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-600 py-2 text-xs font-bold uppercase tracking-wider border border-slate-300 transition-colors">No</button>
+                <button id="confirmarBtnSi" class="w-1/2 bg-rose-600 hover:bg-rose-700 text-white py-2 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm">Sí, Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PARA CAMBIAR ETAPA (INGRESAR NOMBRE) -->
+    <div id="modalCambioEtapa" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white border border-slate-300 p-6 w-full max-w-sm space-y-4 shadow-xl">
+            <div class="flex justify-between items-center border-b border-slate-200 pb-2">
+                <h3 id="cambioEtapaTitulo" class="text-xs font-bold uppercase tracking-wider text-slate-700">Cambiar Etapa</h3>
+                <button type="button" onclick="cerrarModalCambioEtapa()" class="text-slate-400 hover:text-slate-800 text-sm">✕</button>
+            </div>
+            <p id="cambioEtapaMensaje" class="text-xs text-slate-600 leading-relaxed"></p>
+            <div>
+                <label for="inputNombreResponsable" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nombre del responsable</label>
+                <input type="text" id="inputNombreResponsable" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();confirmarCambioEtapa();}" class="w-full bg-white border border-slate-300 px-3 py-2 text-xs focus:outline-none text-slate-800 focus:border-indigo-500" placeholder="Escriba su nombre" required>
+            </div>
+            <div class="flex gap-2 pt-2">
+                <button type="button" onclick="cerrarModalCambioEtapa()" class="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-600 py-2 text-xs font-bold uppercase tracking-wider transition-colors">Cancelar</button>
+                <button type="button" id="btnConfirmarCambioEtapa" onclick="confirmarCambioEtapa()" class="w-1/2 bg-indigo-600 hover:bg-indigo-700 text-white py-2 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LÓGICA DE DATOS LOCALES Y CONTROLADOR -->
+    <script>
+        // Configuración de Supabase
+        const SUPABASE_URL = 'https://jxsjxsjnhfprqduafvop.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp4c2p4c2puaGZwcnFkdWFmdm9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxNzIzODQsImV4cCI6MjA5NDc0ODM4NH0.VzDErtPEOjwSv_SAkQF2q-wUQhzr1FZVbar_isYbcN0';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let databaseMock = [];
+        let correlativoActual = 1001; // Se inicializa con un valor por defecto, pero se actualiza desde Supabase
+        let funcionConfirmarPendiente = null;
+        let cotIdPendienteEtapa = null;
+        let accionPendienteEtapa = null;
+        
+        // Cargar datos desde Supabase
+        async function cargarDatosDesdeSupabase() {
+            try {
+                const { data, error } = await _supabase
+                    .from('ots')
+                    .select('*')
+                    .order('created_at', { ascending: true });
+
+                if (error) throw error;
+
+                if (data && data.length > 0) {
+                    databaseMock = data;
+                    // Calcular siguiente correlativo filtrando posibles errores o IDs no numéricos
+                    const IDs = data.map(ot => parseInt(ot.id.replace(/^(COT|OT)-/i, ''))).filter(n => !isNaN(n));
+                    correlativoActual = IDs.length > 0 ? Math.max(...IDs) + 1 : 1001;
+                } else {
+                    databaseMock = [];
+                    correlativoActual = 1001;
+                }
+                evaluarAlarmasYRender();
+            } catch (err) {
+                console.error("Error de conexión:", err.message);
+            }
+        }
+
+        // Función para escuchar cambios en tiempo real desde Supabase
+        function suscribirRealtime() {
+            _supabase
+                .channel('cambios-ots')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'ots' }, (payload) => {
+                    console.log('Cambio detectado en Supabase:', payload);
+                    cargarDatosDesdeSupabase();
+                })
+                .subscribe();
+        }
+
+        // Definición de colores de alta visibilidad para las 4 etapas
+        // Cabeceras oscuras (900/800) y cuerpos claros con cajas interiores translúcidas muy nítidas
+        const configuracionEtapas = {
+            1: { 
+                nombre: "RECEPCIÓN", 
+                bgHeader: "bg-red-900", 
+                borderCard: "border-red-500 shadow-sm", 
+                bgContent: "bg-red-300", 
+                bgInnerBox: "bg-white/40 border border-red-400/30",
+                textoHeader: "text-red-100",
+                textoImportante: "text-slate-700",
+                textoBody: "text-red-900",
+                pesoImportante: "font-semibold",
+                bgBtnAvance: "bg-red-850 hover:bg-red-900 border-red-950"
+            },
+            2: { 
+                nombre: "PRODUCCIÓN", 
+                bgHeader: "bg-yellow-800", 
+                borderCard: "border-yellow-400 shadow-sm", 
+                bgContent: "bg-yellow-300", 
+                bgInnerBox: "bg-white/30 border border-yellow-400/20",
+                textoHeader: "text-yellow-100",
+                textoImportante: "text-slate-700",
+                textoBody: "text-yellow-950",
+                pesoImportante: "font-semibold",
+                bgBtnAvance: "bg-yellow-700 hover:bg-yellow-800 border-yellow-900"
+            },
+            3: { 
+                nombre: "ENTREGADO", 
+                bgHeader: "bg-green-950", 
+                borderCard: "border-green-600 shadow-sm", 
+                bgContent: "bg-green-400", 
+                bgInnerBox: "bg-white/30 border border-green-500/20",
+                textoHeader: "text-green-100",
+                textoImportante: "text-slate-700",
+                textoBody: "text-green-950",
+                pesoImportante: "font-semibold",
+                bgBtnAvance: "bg-green-850 hover:bg-green-900 border-green-950"
+            }
+        };
+
+        const configuracionGrisArchivo = {
+            nombre: "ARCHIVADO",
+            bgHeader: "bg-slate-500",
+            borderCard: "border-slate-400 shadow-sm",
+            bgContent: "bg-slate-300",
+            bgInnerBox: "bg-white/40 border border-slate-400/30",
+            textoHeader: "text-slate-100",
+            textoImportante: "text-slate-700",
+            textoBody: "text-slate-800",
+            pesoImportante: "font-semibold"
+        };
+
+        const HORAS_ANTES_HISTORIAL = 12;
+
+        function estaPendienteArchivo(ot) {
+            const responsables = obtenerResponsables(ot);
+            return !!responsables.pendiente_archivo && !ot.archivada;
+        }
+
+        function verificarArchivosPendientes() {
+            const ahora = Date.now();
+            const limiteMs = HORAS_ANTES_HISTORIAL * 60 * 60 * 1000;
+
+            databaseMock.forEach(ot => {
+                if (ot.archivada) return;
+                const responsables = obtenerResponsables(ot);
+                if (!responsables.pendiente_archivo) return;
+
+                const inicio = new Date(responsables.pendiente_archivo).getTime();
+                if (ahora - inicio >= limiteMs) {
+                    finalizarArchivoEnHistorial(ot.id);
+                }
+            });
+        }
+
+        async function finalizarArchivoEnHistorial(id) {
+            const index = databaseMock.findIndex(ot => ot.id === id);
+            if (index === -1 || databaseMock[index].archivada) return;
+
+            databaseMock[index].archivada = true;
+
+            const { error } = await _supabase
+                .from('ots')
+                .update({ archivada: true })
+                .eq('id', id);
+
+            if (error) {
+                databaseMock[index].archivada = false;
+                console.error("Error al mover al historial:", error.message);
+                return;
+            }
+
+            evaluarAlarmasYRender();
+        }
+
+        function obtenerResponsables(ot) {
+            if (ot.responsable_etapa) {
+                if (typeof ot.responsable_etapa === 'object') return ot.responsable_etapa;
+                try { return JSON.parse(ot.responsable_etapa); } catch { /* continuar */ }
+            }
+            if (ot.trabajo && ot.trabajo.trim().startsWith('{')) {
+                try { return JSON.parse(ot.trabajo); } catch { return {}; }
+            }
+            return {};
+        }
+
+        function serializarResponsables(responsables) {
+            return JSON.stringify(responsables);
+        }
+
+        function obtenerNombreResponsableHistorial(ot, etapa) {
+            const responsables = obtenerResponsables(ot);
+            if (etapa === 'recepcion') return ot.contacto || '---';
+            if (etapa === 'produccion') return responsables['2'] || responsables[2] || '---';
+            if (etapa === 'entregado') return responsables['3'] || responsables[3] || '---';
+            return '---';
+        }
+
+        function obtenerColorLineaEtapa(tipoEtapa, etapaActual) {
+            const etapaLinea = { recepcion: 1, produccion: 2, entrega: 3 }[tipoEtapa];
+            const colorReal = {
+                recepcion: 'text-red-700',
+                produccion: 'text-yellow-700',
+                entrega: 'text-green-700'
+            };
+
+            if (etapaActual < etapaLinea) return 'text-slate-900';
+            if (etapaActual === etapaLinea) return 'text-slate-900';
+            return colorReal[tipoEtapa];
+        }
+
+        function generarLineasEtapas(ot, etapaActual) {
+            const responsables = obtenerResponsables(ot);
+            const lineas = [
+                { tipo: 'recepcion', label: 'Recepción', nombre: ot.contacto || '---' },
+                { tipo: 'produccion', label: 'Producción', nombre: responsables['2'] || responsables[2] || '---' },
+                { tipo: 'entrega', label: 'Entrega', nombre: responsables['3'] || responsables[3] || '---' }
+            ];
+
+            return `
+                <div class="space-y-1.5 mt-2">
+                    ${lineas.map(l => `
+                        <p class="text-[10px] ${obtenerColorLineaEtapa(l.tipo, etapaActual)} truncate leading-tight">
+                            <span class="uppercase font-extrabold tracking-wider text-[11px]">${l.label}:</span>
+                            <span class="font-semibold ml-1">${l.nombre}</span>
+                        </p>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function abrirModalCambioEtapa(id) {
+            const ot = databaseMock.find(o => o.id === id);
+            if (!ot) return;
+
+            cotIdPendienteEtapa = id;
+            accionPendienteEtapa = 'avanzar';
+
+            const titulo = document.getElementById('cambioEtapaTitulo');
+            const mensaje = document.getElementById('cambioEtapaMensaje');
+            const input = document.getElementById('inputNombreResponsable');
+            const btn = document.getElementById('btnConfirmarCambioEtapa');
+
+            input.value = '';
+            btn.disabled = false;
+            btn.innerText = 'Confirmar';
+
+            const siguienteEtapa = ot.etapa + 1;
+            const nombreSiguiente = configuracionEtapas[siguienteEtapa]?.nombre || 'SIGUIENTE ETAPA';
+            titulo.innerText = 'Cambiar Etapa';
+            mensaje.innerText = `Ingrese su nombre para pasar esta COT a ${nombreSiguiente}.`;
+
+            document.getElementById('modalCambioEtapa').classList.remove('hidden');
+            setTimeout(() => input.focus(), 100);
+        }
+
+        function cerrarModalCambioEtapa() {
+            document.getElementById('modalCambioEtapa').classList.add('hidden');
+            document.getElementById('inputNombreResponsable').value = '';
+            cotIdPendienteEtapa = null;
+            accionPendienteEtapa = null;
+            const btn = document.getElementById('btnConfirmarCambioEtapa');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = 'Confirmar';
+            }
+        }
+
+        async function confirmarCambioEtapa() {
+            const nombre = document.getElementById('inputNombreResponsable').value.trim();
+            if (!nombre) {
+                alert('Debe escribir un nombre para continuar.');
+                return;
+            }
+
+            const btn = document.getElementById('btnConfirmarCambioEtapa');
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.innerText = 'Guardando...';
+
+            if (accionPendienteEtapa === 'avanzar') {
+                await ejecutarAvanzarEtapa(cotIdPendienteEtapa, nombre);
+            }
+
+            cerrarModalCambioEtapa();
+        }
+
+        // GESTIÓN DE PESTAÑAS (TABS)
+        function cambiarTab(tab) {
+            const btnPanel = document.getElementById('tabPanel');
+            const btnHistorial = document.getElementById('tabHistorial');
+            const vistaPanel = document.getElementById('vistaPanel');
+            const vistaHistorial = document.getElementById('vistaHistorial');
+
+            if (tab === 'panel') {
+                btnPanel.className = "px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-indigo-600 text-indigo-600 transition-all hover:bg-slate-50";
+                btnHistorial.className = "px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-all hover:bg-slate-50";
+                vistaPanel.classList.remove('hidden');
+                vistaHistorial.classList.add('hidden');
+            } else {
+                btnPanel.className = "px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-all hover:bg-slate-50";
+                btnHistorial.className = "px-6 py-4 text-xs font-bold uppercase tracking-wider border-b-2 border-indigo-600 text-indigo-600 transition-all hover:bg-slate-50";
+                vistaPanel.classList.add('hidden');
+                vistaHistorial.classList.remove('hidden');
+                renderHistorial();
+            }
+        }
+
+        // Reloj del sistema adaptado al formato estricto de 12 Horas con AM/PM
+        function actualizarReloj() {
+            const ahora = new Date();
+            let horas = ahora.getHours();
+            const minutos = ahora.getMinutes();
+            const segundos = ahora.getSeconds();
+            const ampm = horas >= 12 ? 'PM' : 'AM';
+            
+            horas = horas % 12;
+            horas = horas ? horas : 12; // La hora 0 se representa como 12
+            
+            const horasStr = String(horas).padStart(2, '0');
+            const minutosStr = String(minutos).padStart(2, '0');
+            const segundosStr = String(segundos).padStart(2, '0');
+            
+            document.getElementById('reloj').innerText = `${horasStr}:${minutosStr}:${segundosStr} ${ampm}`;
+            evaluarAlarmasYRender();
+        }
+
+        // Formatea la fecha "YYYY-MM-DD" a "DD/MM/YYYY" para presentación en pantalla
+        function formatearFechaVista(fechaStr) {
+            if (!fechaStr) return "";
+            const partes = fechaStr.split('-');
+            if (partes.length !== 3) return fechaStr;
+            return `${partes[2]}/${partes[1]}/${partes[0]}`;
+        }
+
+        // Formatea una fecha nativa de JS en un objeto de 12 horas para iniciar los desplegables
+        function obtenerEstructura12h(date) {
+            let horas = date.getHours();
+            const minutos = date.getMinutes();
+            const ampm = horas >= 12 ? 'PM' : 'AM';
+            
+            horas = horas % 12;
+            horas = horas ? horas : 12;
+            
+            return {
+                hora: String(horas).padStart(2, '0'),
+                minuto: String(minutos).padStart(2, '0'),
+                periodo: ampm
+            };
+        }
+
+        // EVALUAR ALARMAS Y RENDERIZAR PANEL ACTIVO
+        function evaluarAlarmasYRender() {
+            verificarArchivosPendientes();
+
+            const panel = document.getElementById('panelOrdenes');
+            const panelVacio = document.getElementById('panelVacio');
+            
+            const ahora = new Date();
+            const ordenesActivas = databaseMock.filter(ot => !ot.archivada);
+
+            if (ordenesActivas.length === 0) {
+                panel.innerHTML = '';
+                panelVacio.classList.remove('hidden');
+                return;
+            } else {
+                panelVacio.classList.add('hidden');
+            }
+
+            let contenidoHTML = '';
+
+            ordenesActivas.forEach(ot => {
+                // SEGURIDAD: Si la OT tiene una etapa que ya no existe (ej. la antigua etapa 4), 
+                // la forzamos a mostrarse como etapa 3 para evitar que el código se rompa.
+                const etapaActual = configuracionEtapas[ot.etapa] ? ot.etapa : 3;
+                const pendienteArchivo = estaPendienteArchivo(ot);
+                const etapaInfo = pendienteArchivo ? configuracionGrisArchivo : configuracionEtapas[etapaActual];
+                
+                // Desglosar fecha "YYYY-MM-DD"
+                const fechaPartes = (ot.fechaentrega || "2026-05-18").split('-');
+                const anio = parseInt(fechaPartes[0], 10) || 2026;
+                const mes = (parseInt(fechaPartes[1], 10) || 1) - 1; // Mes base 0 en Javascript
+                const dia = parseInt(fechaPartes[2], 10) || 18;
+
+                // Desglosar la hora en formato 12 Horas "hh:mm AM/PM"
+                const partesHoraCompleta = (ot.horaentrega || "12:00 AM").split(' ');
+                const horaMinuto = partesHoraCompleta[0].split(':');
+                const ampm = partesHoraCompleta[1] || "AM";
+                
+                let horas = parseInt(horaMinuto[0], 10) || 12;
+                const minutos = parseInt(horaMinuto[1], 10) || 0;
+                
+                // Conversión de 12 a 24 horas para instanciar el Date de control
+                if (ampm === "PM" && horas < 12) horas += 12;
+                if (ampm === "AM" && horas === 12) horas = 0;
+                
+                const limiteEntrega = new Date(anio, mes, dia, horas, minutos, 0, 0);
+                const diferenciaMinutos = Math.floor((limiteEntrega - ahora) / 60000);
+                
+                // Alerta activa si falta menos de 30 min y no está en la última etapa (ENTREGADO = 3)
+                const estaEnAlerta = !pendienteArchivo && diferenciaMinutos <= 30 && etapaActual < 3;
+                const estaVencido = !pendienteArchivo && diferenciaMinutos < 0 && etapaActual < 3;
+
+                const claseBorde = pendienteArchivo
+                    ? `${etapaInfo.borderCard} border-2`
+                    : (estaEnAlerta ? 'alerta-parpadeo border-rose-500' : `${etapaInfo.borderCard} border-2`);
+                
+                // CSS temporal para inyectar colores oscuros en Tailwind que no existen nativamente por defecto
+                // Nota: Esta variable `estiloBotonPersonalizado` se usa para el botón de "Avanzar Etapa".
+                // Para el botón de "Editar Detalles", usaremos clases de Tailwind directamente.
+                // Si necesitas colores personalizados para el botón de editar, puedes extender Tailwind
+                // o usar un enfoque similar.
+                const estiloBotonPersonalizado = `style="background-color: ${etapaActual === 1 ? '#b91c1c' : etapaActual === 2 ? '#b45309' : '#047857'};"`;
+
+                const pesoTextoImportante = etapaInfo.pesoImportante || 'font-extrabold';
+
+                // Botón dinámico
+                let seccionBoton = "";
+                if (pendienteArchivo) {
+                    seccionBoton = "";
+                } else if (etapaActual < 3) {
+                    seccionBoton = `
+                        <button onclick="abrirModalCambioEtapa('${ot.id}')" ${estiloBotonPersonalizado} class="w-full text-white py-2 text-xs font-bold uppercase tracking-wider transition-colors border border-black/20 shadow-sm rounded-sm hover:brightness-110">
+                            Cambiar Etapa ➔
+                        </button>
+                    `;
+                } else {
+                    seccionBoton = `
+                        <button onclick="ejecutarArchivarOT('${ot.id}')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 text-xs font-bold uppercase tracking-wider transition-colors border border-emerald-700 shadow-sm rounded-sm">
+                            Archivar
+                        </button>
+                    `;
+                }
+
+                contenidoHTML += `
+                <div class="${etapaInfo.bgContent} ${claseBorde} font-sans flex flex-col justify-between overflow-hidden relative shadow-md hover:shadow-lg transition-all duration-200 rounded-sm h-full">
+                    <!-- Cabecera de la tarjeta con tono de color oscuro y elegante de su propia familia -->
+                    <div class="${etapaInfo.bgHeader} ${etapaInfo.textoHeader} px-4 py-2.5 flex justify-between items-center border-b border-black/10">
+                        <span class="text-xs font-extrabold tracking-wider">${ot.id}</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-extrabold tracking-wider uppercase bg-white/20 px-2 py-0.5 rounded-sm">
+                                ${etapaInfo.nombre}
+                            </span>
+                            <button onclick="abrirModalEdicion('${ot.id}')" class="text-white/70 hover:text-white transition-colors p-1" title="Editar COT">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Cuerpo de la tarjeta compartiendo el mismo color base claro con cajas translúcidas para dar contraste -->
+                    <div class="p-4 flex-1 flex flex-col justify-between space-y-4">
+                        <div class="space-y-3">
+                            <!-- Datos del Registro -->
+                            <div class="space-y-1">
+                                <h4 class="text-sm ${pesoTextoImportante} ${etapaInfo.textoImportante} truncate uppercase tracking-tight">${ot.empresa || 'S/N Cliente'}</h4>
+                                ${generarLineasEtapas(ot, etapaActual)}
+                            </div>
+
+                            <div class="flex flex-col text-xs ${etapaInfo.bgInnerBox} p-2.5 gap-1.5 rounded-sm">
+                                <div class="flex justify-between items-center">
+                                    <span class="${etapaInfo.textoBody} font-bold uppercase opacity-80 text-[11px]">Fecha:</span>
+                                    <span class="text-sm ${pesoTextoImportante} ${etapaInfo.textoImportante}">${formatearFechaVista(ot.fechaentrega)}</span>
+                                </div>
+                                <div class="flex justify-between items-center">
+                                    <span class="${etapaInfo.textoBody} font-bold uppercase opacity-80 text-[11px]">Hora Límite:</span>
+                                    <span class="text-sm ${pesoTextoImportante} ${estaVencido ? 'text-red-600 underline' : ''} ${!estaVencido ? etapaInfo.textoImportante : ''}">${ot.horaentrega}</span>
+                                </div>
+                            </div>
+
+                            ${seccionBoton}
+                        </div>
+                    </div>
+                </div>
+                `;
+            });
+
+            if (panel.innerHTML !== contenidoHTML) {
+                panel.innerHTML = contenidoHTML;
+            }
+        }
+
+        async function ejecutarAvanzarEtapa(id, nombreResponsable) {
+            const index = databaseMock.findIndex(ot => ot.id === id);
+            if (index === -1 || databaseMock[index].etapa >= 3) return;
+
+            const nuevaEtapa = databaseMock[index].etapa + 1;
+            const responsables = obtenerResponsables(databaseMock[index]);
+            responsables[nuevaEtapa] = nombreResponsable;
+            const trabajoJson = serializarResponsables(responsables);
+
+            databaseMock[index].etapa = nuevaEtapa;
+            databaseMock[index].trabajo = trabajoJson;
+            
+            const { error } = await _supabase
+                .from('ots')
+                .update({ etapa: nuevaEtapa, trabajo: trabajoJson })
+                .eq('id', id);
+
+            if (error) {
+                alert("Error al actualizar etapa: " + error.message);
+                await cargarDatosDesdeSupabase();
+                return;
+            }
+            
+            evaluarAlarmasYRender();
+        }
+        
+        async function ejecutarArchivarOT(id) {
+            const index = databaseMock.findIndex(ot => ot.id === id);
+            if (index === -1 || estaPendienteArchivo(databaseMock[index])) return;
+
+            const ahora = new Date();
+            const struct12h = obtenerEstructura12h(ahora);
+            const horaDespacho = `${struct12h.hora}:${struct12h.minuto} ${struct12h.periodo}`;
+            const fechaDespacho = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+
+            const responsables = obtenerResponsables(databaseMock[index]);
+            responsables.pendiente_archivo = ahora.toISOString();
+            const trabajoJson = serializarResponsables(responsables);
+            
+            databaseMock[index].horadespacho = horaDespacho;
+            databaseMock[index].fechadespacho = fechaDespacho;
+            databaseMock[index].trabajo = trabajoJson;
+
+            const { error } = await _supabase
+                .from('ots')
+                .update({ 
+                    horadespacho: horaDespacho, 
+                    fechadespacho: fechaDespacho,
+                    trabajo: trabajoJson
+                }).eq('id', id);
+
+            if (error) {
+                alert("Error al archivar: " + error.message);
+                await cargarDatosDesdeSupabase();
+                return;
+            }
+            
+            evaluarAlarmasYRender();
+        }
+
+        // RENDERIZAR VISTA DE HISTORIAL (Modificada sin Acciones de Reabrir, Eliminar ni Vaciar)
+        function renderHistorial(filtro = "") {
+            const tablaCuerpo = document.getElementById('tablaHistorialCuerpo');
+            const historialVacio = document.getElementById('historialVacio');
+            tablaCuerpo.innerHTML = '';
+
+            const historialFiltrado = databaseMock.filter(ot => {
+                if (!ot.archivada) return false;
+                if (!filtro) return true;
+                
+                const textoBusqueda = filtro.toLowerCase();
+                const responsables = obtenerResponsables(ot);
+                const nombresResponsables = [
+                    ot.contacto,
+                    responsables['2'] || responsables[2],
+                    responsables['3'] || responsables[3]
+                ].filter(Boolean).join(' ').toLowerCase();
+
+                return ot.id.toLowerCase().includes(textoBusqueda) || 
+                       (ot.empresa && ot.empresa.toLowerCase().includes(textoBusqueda)) ||
+                       nombresResponsables.includes(textoBusqueda);
+            });
+
+            if (historialFiltrado.length === 0) {
+                historialVacio.classList.remove('hidden');
+                return;
+            } else {
+                historialVacio.classList.add('hidden');
+            }
+
+            // Mostramos los últimos despachados primero
+            historialFiltrado.reverse().forEach(ot => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="px-2 py-3 font-bold text-indigo-600 truncate">${ot.id}</td>
+                    <td class="px-2 py-3 font-semibold text-slate-800 uppercase truncate">${ot.empresa || '---'}</td>
+                    <td class="px-2 py-3 text-slate-700 truncate">${obtenerNombreResponsableHistorial(ot, 'recepcion')}</td>
+                    <td class="px-2 py-3 text-slate-700 truncate">${obtenerNombreResponsableHistorial(ot, 'produccion')}</td>
+                    <td class="px-2 py-3 text-slate-700 truncate">${obtenerNombreResponsableHistorial(ot, 'entregado')}</td>
+                    <td class="px-2 py-3 text-slate-500 font-bold truncate">${formatearFechaVista(ot.fechaentrega)} a las ${ot.horaentrega}</td>
+                    <td class="px-2 py-3 text-emerald-600 font-bold truncate">${formatearFechaVista(ot.fechadespacho)} a las ${ot.horadespacho || '--:--'}</td>
+                `;
+                tablaCuerpo.appendChild(tr);
+            });
+        }
+
+        // BUSCADOR EN VIVO EN EL HISTORIAL
+        function buscarEnHistorial() {
+            const input = document.getElementById('buscadorHistorial');
+            renderHistorial(input.value);
+        }
+
+        function normalizarNumeroCOT(valor) {
+            let numero = valor.trim().toUpperCase();
+            if (numero.startsWith('OT-')) numero = 'COT-' + numero.slice(3);
+            if (/^\d+$/.test(numero)) numero = `COT-${numero}`;
+            if (!numero.startsWith('COT-')) numero = `COT-${numero.replace(/^COT-?/, '')}`;
+            return numero;
+        }
+
+        // CONTROL DE MODAL CREAR OT
+        function abrirModal() {
+            const inputNumeroOT = document.getElementById('formNumeroOT');
+            inputNumeroOT.value = '';
+            inputNumeroOT.readOnly = false;
+            inputNumeroOT.classList.remove('bg-slate-100', 'border-slate-200');
+            inputNumeroOT.classList.add('bg-white', 'border-slate-300', 'focus:border-indigo-500');
+            // Limpiar el ID de OT oculto y restaurar el título/botón para "Nueva OT"
+            document.getElementById('formOTId').value = '';
+            document.querySelector('#modalNuevaOT h3').innerText = 'Nueva Orden de Trabajo';
+            document.querySelector('#modalNuevaOT button[type="submit"]').innerText = 'Registrar';
+            
+            // Asegurar que el botón esté habilitado al abrir para un nuevo registro
+            const btnSubmit = document.querySelector('#formOT button[type="submit"]');
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+            }
+
+            const ahora = new Date();
+            
+            // Sugerir la fecha de hoy por defecto en el selector
+            const hoyFormateado = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+            document.getElementById('formFechaEntrega').value = hoyFormateado;
+            
+            // Sugerir hora de entrega estándar (+2 horas de la actual)
+            ahora.setHours(ahora.getHours() + 2);
+            const structSug = obtenerEstructura12h(ahora);
+            
+            document.getElementById('formHoraEntregaHora').value = structSug.hora;
+            document.getElementById('formHoraEntregaMinuto').value = structSug.minuto;
+            document.getElementById('formHoraEntregaPeriodo').value = structSug.periodo;
+            
+            document.getElementById('modalNuevaOT').classList.remove('hidden');
+        }
+
+        // CERRAR MODAL DE REGISTRO
+        function cerrarModal() {
+            document.getElementById('modalNuevaOT').classList.add('hidden');
+            document.getElementById('formOT').reset();
+            // Asegurarse de que el botón de envío esté habilitado y con su texto por defecto
+            const btnSubmit = document.querySelector('#formOT button[type="submit"]');
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = "Registrar"; // Texto por defecto para una nueva OT
+            }
+        }
+
+        // CONTROL DE MODAL DE CONFIRMACIÓN
+        function abrirConfirmacion(titulo, mensaje, funcionSi) {
+            document.getElementById('confirmarTitulo').innerText = titulo;
+            document.getElementById('confirmarMensaje').innerText = mensaje;
+            funcionConfirmarPendiente = funcionSi; // Guardamos la función a ejecutar si el usuario confirma
+            document.getElementById('modalConfirmacion').classList.remove('hidden');
+        }
+
+        function cerrarConfirmacion() {
+            document.getElementById('modalConfirmacion').classList.add('hidden');
+            funcionConfirmarPendiente = null; // Limpiamos la función pendiente
+            // Si el modal de OT está abierto y el botón de envío está deshabilitado, re-habilitarlo
+            const btnSubmit = document.querySelector('#formOT button[type="submit"]');
+            if (btnSubmit && btnSubmit.disabled) {
+                btnSubmit.disabled = false;
+                // Restaurar el texto original del botón del formulario OT (dependiendo si es edición o nuevo)
+                btnSubmit.innerText = document.getElementById('formOTId').value ? "Guardar Cambios" : "Registrar";
+            }
+        }
+
+        // Función que se ejecuta al hacer clic en "Sí, Confirmar" del modal de confirmación
+        async function ejecutarConfirmacion() {
+            if (funcionConfirmarPendiente) {
+                await funcionConfirmarPendiente(); // Ejecutamos la función guardada
+            }
+            cerrarConfirmacion(); // Cerramos el modal de confirmación
+            cerrarModal(); // Cerramos el modal de edición/creación
+        }
+
+        document.getElementById('confirmarBtnSi').onclick = ejecutarConfirmacion; // Asignar el evento al botón
+        
+        // Función para abrir el modal en modo edición
+        function abrirModalEdicion(id) {
+            const ot = databaseMock.find(o => o.id === id);
+            if (!ot) return;
+
+            // Rellenar el campo oculto con el ID de la OT que se está editando
+            document.getElementById('formOTId').value = ot.id;
+            
+            // Rellenar los campos del formulario con los datos de la OT
+            const inputNumeroOT = document.getElementById('formNumeroOT');
+            inputNumeroOT.value = ot.id;
+            inputNumeroOT.readOnly = true;
+            inputNumeroOT.classList.remove('bg-white', 'border-slate-300', 'focus:border-indigo-500');
+            inputNumeroOT.classList.add('bg-slate-100', 'border-slate-200');
+            document.getElementById('formEmpresa').value = ot.empresa || '';
+            document.getElementById('formDisenador').value = ot.contacto || '';
+            document.getElementById('formFechaEntrega').value = ot.fechaentrega;
+
+            // Parsear la hora de entrega para los selectores de 12 horas
+            const [timePart, periodPart] = ot.horaentrega.split(' '); // Ej: ["03:30", "PM"]
+            const [hourPart, minutePart] = timePart.split(':'); // Ej: ["03", "30"]
+
+            document.getElementById('formHoraEntregaHora').value = hourPart;
+            document.getElementById('formHoraEntregaMinuto').value = minutePart;
+            document.getElementById('formHoraEntregaPeriodo').value = periodPart;
+
+            // Cambiar el título del modal y el texto del botón para indicar modo edición
+            document.querySelector('#modalNuevaOT h3').innerText = 'Editar Orden de Trabajo';
+            document.querySelector('#modalNuevaOT button[type="submit"]').innerText = 'Guardar Cambios';
+
+            // Asegurar que el botón esté habilitado al abrir para edición
+            const btnSubmit = document.querySelector('#formOT button[type="submit"]');
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+            }
+
+            document.getElementById('modalNuevaOT').classList.remove('hidden');
+        }
+
+        async function guardarOT(e) {
+            e.preventDefault();
+            
+            // Prevenir duplicados (Error 409) desactivando el botón
+            const btnSubmit = e.target.querySelector('button[type="submit"]');
+            if (btnSubmit.disabled) return;
+            btnSubmit.disabled = true;
+            const textoOriginal = btnSubmit.innerText;
+            btnSubmit.innerText = "Guardando...";
+
+            const otId = document.getElementById('formOTId').value; // Obtener el ID si estamos editando
+            const numeroOT = normalizarNumeroCOT(document.getElementById('formNumeroOT').value);
+            const horaEntregaFormateada = `${
+                document.getElementById('formHoraEntregaHora').value
+            }:${
+                document.getElementById('formHoraEntregaMinuto').value
+            } ${document.getElementById('formHoraEntregaPeriodo').value}`;
+
+            if (!otId) {
+                if (!numeroOT) {
+                    alert("Debe ingresar un número de COT.");
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerText = textoOriginal;
+                    return;
+                }
+                if (databaseMock.some(ot => ot.id.toLowerCase() === numeroOT.toLowerCase())) {
+                    alert("Ya existe una COT con ese número. Ingrese uno diferente.");
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerText = textoOriginal;
+                    return;
+                }
+            }
+
+            const nuevaOT = {
+                id: otId || numeroOT,
+                empresa: document.getElementById('formEmpresa').value,
+                contacto: document.getElementById('formDisenador').value,
+                trabajo: "",
+                fechaentrega: document.getElementById('formFechaEntrega').value,
+                horaentrega: horaEntregaFormateada,
+                etapa: 1, // Recepción por defecto
+                archivada: false,
+                horadespacho: "",
+                fechadespacho: ""
+            };
+
+            let error = null;
+
+            if (otId) { // Si otId tiene valor, estamos editando una OT existente, pedimos confirmación
+                const funcionActualizar = async () => {
+                    const dataToUpdate = {
+                        empresa: nuevaOT.empresa,
+                        contacto: nuevaOT.contacto,
+                        fechaentrega: nuevaOT.fechaentrega,
+                        horaentrega: nuevaOT.horaentrega
+                    };
+                    const { error: updateError } = await _supabase
+                        .from('ots')
+                        .update(dataToUpdate)
+                        .eq('id', otId);
+                    if (updateError) {
+                        alert("Error al actualizar en Supabase: " + updateError.message);
+                        // Re-habilitar el botón de envío del formulario OT en caso de error
+                        const btnSubmitInModal = document.querySelector('#formOT button[type="submit"]');
+                        if (btnSubmitInModal) {
+                            btnSubmitInModal.disabled = false;
+                            // Restaurar el texto a "Guardar Cambios" ya que estamos en modo edición
+                            btnSubmitInModal.innerText = "Guardar Cambios";
+                        }
+                    } else {
+                        await cargarDatosDesdeSupabase();
+                    }
+                };
+                abrirConfirmacion(
+                    'Confirmar Edición',
+                    '¿Está seguro de guardar los cambios en esta Orden de Trabajo?',
+                    funcionActualizar
+                );
+                // El botón permanece deshabilitado hasta que el usuario confirme o cancele
+                // la acción en el modal de confirmación.
+                // Si el usuario cancela, cerrarConfirmacion() lo re-habilitará.
+                // Si el usuario confirma y la actualización es exitosa, cerrarModal() lo re-habilitará.
+                // Si el usuario confirma y la actualización falla, funcionActualizar() lo re-habilitará.
+            } else { // Si otId está vacío, es una nueva OT, no se necesita confirmación adicional
+                const { error: insertError } = await _supabase.from('ots').insert([nuevaOT]);
+                error = insertError;
+                if (error) {
+                    alert("Error al guardar en Supabase: " + error.message);
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerText = textoOriginal;
+                } else {
+                    cerrarModal(); // Cerramos el modal inmediatamente tras el éxito para mayor agilidad
+                    await cargarDatosDesdeSupabase(); // Refrescamos la lista en segundo plano
+                    // El botón se rehabilita en cerrarModal()
+                }
+            }
+        }
+
+        // Inicializar de forma dinámica e inmediata las opciones de minutos (00-59) en el selector
+        function initializeSelectMinutos() {
+            const minSelect = document.getElementById('formHoraEntregaMinuto');
+            if (minSelect) {
+                minSelect.innerHTML = '';
+                for (let i = 0; i < 60; i++) {
+                    const opt = document.createElement('option');
+                    const val = String(i).padStart(2, '0');
+                    opt.value = val;
+                    opt.innerText = val;
+                    minSelect.appendChild(opt);
+                }
+            }
+        }
+
+        // Registro del Service Worker para PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('Service Worker registrado', reg))
+                    .catch(err => console.warn('Error al registrar Service Worker', err));
+            });
+        }
+
+        // Arranque inicial automático de los ciclos del reloj y render
+        initializeSelectMinutos();
+        setInterval(actualizarReloj, 1000);
+        cargarDatosDesdeSupabase();
+        suscribirRealtime();
+        actualizarReloj();
+    </script>
+</body>
+</html>
